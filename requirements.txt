@@ -1,0 +1,12 @@
+turboquant>=0.2.0
+# transformers>=4.40.0 is the turboquant floor, but Qwen2.5-VL processor API
+# requires 4.49+ (added in late 2024). Pin tightly to avoid silent breakage.
+transformers>=4.49.0
+torch>=2.2.0
+torchvision
+accelerate
+qwen-vl-utils
+pymupdf
+gradio==4.44.1
+Pillow
+pytest
