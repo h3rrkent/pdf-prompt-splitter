@@ -42,7 +42,13 @@ def split_pdf(pdf_path: str, groups: list[dict]) -> dict[str, bytes]:
 
     Returns:
         Dict mapping group label -> raw PDF bytes.
+
+    Raises:
+        FileNotFoundError: if pdf_path does not exist.
     """
+    if not os.path.exists(pdf_path):
+        raise FileNotFoundError(f"PDF not found: {pdf_path}")
+
     result = {}
 
     with fitz.open(pdf_path) as src:
@@ -55,11 +61,10 @@ def split_pdf(pdf_path: str, groups: list[dict]) -> dict[str, bytes]:
             if not pages:
                 continue
 
-            dst = fitz.open()
-            for idx in pages:
-                dst.insert_pdf(src, from_page=idx, to_page=idx)
+            with fitz.open() as dst:
+                for idx in pages:
+                    dst.insert_pdf(src, from_page=idx, to_page=idx)
 
-            result[label] = dst.tobytes()
-            dst.close()
+                result[label] = dst.tobytes()
 
     return result

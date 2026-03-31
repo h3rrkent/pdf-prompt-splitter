@@ -48,10 +48,10 @@ def test_split_pdf_produces_correct_page_counts(three_page_pdf):
     ]
     result = split_pdf(three_page_pdf, groups)
     assert set(result.keys()) == {"A", "B"}
-    doc_a = fitz.open(stream=result["A"], filetype="pdf")
-    doc_b = fitz.open(stream=result["B"], filetype="pdf")
-    assert len(doc_a) == 2
-    assert len(doc_b) == 1
+    with fitz.open(stream=result["A"], filetype="pdf") as doc_a:
+        with fitz.open(stream=result["B"], filetype="pdf") as doc_b:
+            assert len(doc_a) == 2
+            assert len(doc_b) == 1
 
 
 def test_split_pdf_returns_bytes(three_page_pdf):
@@ -63,29 +63,25 @@ def test_split_pdf_returns_bytes(three_page_pdf):
 def test_split_pdf_skips_out_of_range_pages(three_page_pdf):
     groups = [{"group": "A", "pages": [1, 99]}]  # page 99 doesn't exist
     result = split_pdf(three_page_pdf, groups)
-    doc = fitz.open(stream=result["A"], filetype="pdf")
-    assert len(doc) == 1  # only page 1 is valid
+    with fitz.open(stream=result["A"], filetype="pdf") as doc:
+        assert len(doc) == 1  # only page 1 is valid
 
 
 def test_render_page_error_produces_error_dict(tmp_path):
     """A page that fails to render should return an error dict, not raise."""
-    import fitz as _fitz
-    doc = _fitz.open()
+    from unittest.mock import patch
+
+    doc = fitz.open()
     doc.new_page()
     path = str(tmp_path / "broken.pdf")
     doc.save(path)
     doc.close()
 
-    original_get_pixmap = _fitz.Page.get_pixmap
-
     def _raise(self, *args, **kwargs):
         raise RuntimeError("simulated render failure")
 
-    _fitz.Page.get_pixmap = _raise
-    try:
+    with patch.object(fitz.Page, "get_pixmap", _raise):
         pages = render_pdf_pages(path)
-    finally:
-        _fitz.Page.get_pixmap = original_get_pixmap
 
     assert len(pages) == 1
     assert pages[0]["image"] is None
