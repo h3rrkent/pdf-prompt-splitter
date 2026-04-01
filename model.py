@@ -99,46 +99,48 @@ def run_inference(image: Image.Image, page_num: int, user_prompt: str) -> dict:
     import torch
     from qwen_vl_utils import process_vision_info
 
-    assert _model is not None, "Call load_model() before run_inference()"
+    if _model is None:
+        raise RuntimeError("Call load_model() before run_inference()")
 
     device = next(_model.parameters()).device
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
-        image.save(f.name)
         img_path = f.name
 
-    def _infer(prompt_text: str) -> str:
-        messages = [{
-            "role": "user",
-            "content": [
-                {"type": "image", "image": img_path},
-                {"type": "text", "text": prompt_text},
-            ],
-        }]
-        text = _processor.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True
-        )
-        image_inputs, video_inputs = process_vision_info(messages)
-        inputs = _processor(
-            text=[text],
-            images=image_inputs,
-            videos=video_inputs,
-            return_tensors="pt",
-        ).to(device)
-
-        generate_kwargs = dict(inputs, max_new_tokens=128)
-        if _cache_cls is not None:
-            generate_kwargs["past_key_values"] = _cache_cls(bits=4)
-            generate_kwargs["use_cache"] = True
-
-        with torch.no_grad():
-            output = _model.generate(**generate_kwargs)
-
-        return _processor.decode(
-            output[0][len(inputs.input_ids[0]):], skip_special_tokens=True
-        )
-
     try:
+        image.save(img_path)
+
+        def _infer(prompt_text: str) -> str:
+            messages = [{
+                "role": "user",
+                "content": [
+                    {"type": "image", "image": img_path},
+                    {"type": "text", "text": prompt_text},
+                ],
+            }]
+            text = _processor.apply_chat_template(
+                messages, tokenize=False, add_generation_prompt=True
+            )
+            image_inputs, video_inputs = process_vision_info(messages)
+            inputs = _processor(
+                text=[text],
+                images=image_inputs,
+                videos=video_inputs,
+                return_tensors="pt",
+            ).to(device)
+
+            extra_kwargs = {}
+            if _cache_cls is not None:
+                extra_kwargs["past_key_values"] = _cache_cls(bits=4)
+                extra_kwargs["use_cache"] = True
+
+            with torch.no_grad():
+                output = _model.generate(**inputs, max_new_tokens=128, **extra_kwargs)
+
+            return _processor.decode(
+                output[0][len(inputs.input_ids[0]):], skip_special_tokens=True
+            )
+
         raw = _infer(build_prompt(user_prompt, page_num))
         result = parse_page_output(raw, page_num)
 
