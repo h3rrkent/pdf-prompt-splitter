@@ -27,6 +27,8 @@ def process_pdf(pdf_file, user_prompt: str, progress=gr.Progress()):
         page_dicts = render_pdf_pages(pdf_path, dpi=200)
     except FileNotFoundError:
         return "⚠️ Could not open PDF — file not found.", [], []
+    except Exception as e:
+        return f"⚠️ Could not read PDF: {e}", [], []
 
     total = len(page_dicts)
     if total == 0:
@@ -54,8 +56,8 @@ def process_pdf(pdf_file, user_prompt: str, progress=gr.Progress()):
     groups = group_pages(page_results)
 
     # Wipe previous run's output, then write new split PDFs.
-    for f in os.listdir(_OUTPUT_DIR):
-        os.remove(os.path.join(_OUTPUT_DIR, f))
+    for old_file in os.listdir(_OUTPUT_DIR):
+        os.remove(os.path.join(_OUTPUT_DIR, old_file))
 
     named_groups = [g for g in groups if "group" in g]
     split_files = []
@@ -64,10 +66,20 @@ def process_pdf(pdf_file, user_prompt: str, progress=gr.Progress()):
         pdf_bytes_by_group = split_pdf(pdf_path, named_groups)
         for label, pdf_bytes in pdf_bytes_by_group.items():
             safe_label = "".join(c if c.isalnum() or c in "-_" else "_" for c in label)
+            if not safe_label:
+                safe_label = f"group_{len(split_files)}"
+            # Handle collisions by appending a counter
             out_path = os.path.join(_OUTPUT_DIR, f"{safe_label}.pdf")
-            with open(out_path, "wb") as f:
-                f.write(pdf_bytes)
-            split_files.append(out_path)
+            counter = 1
+            while os.path.exists(out_path):
+                out_path = os.path.join(_OUTPUT_DIR, f"{safe_label}_{counter}.pdf")
+                counter += 1
+            try:
+                with open(out_path, "wb") as pdf_out:
+                    pdf_out.write(pdf_bytes)
+                split_files.append(out_path)
+            except OSError as e:
+                warning_lines.append(f"⚠️ Could not write output for group '{label}': {e}")
 
     warnings_md = "\n".join(warning_lines) if warning_lines else ""
     return warnings_md, groups, split_files
