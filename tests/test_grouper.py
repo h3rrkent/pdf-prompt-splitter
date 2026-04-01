@@ -61,3 +61,10 @@ def test_duplicate_page_numbers_are_preserved():
     ]
     result = group_pages(pages)
     assert result == [{"group": "A", "pages": [1, 1]}]
+
+
+def test_missing_group_key_treated_as_unmatched():
+    """A dict with no 'group' key at all should behave like group=None."""
+    pages = [{"page": 1}]  # no "group" key
+    result = group_pages(pages)
+    assert result == [{"unmatched_pages": [1]}]
